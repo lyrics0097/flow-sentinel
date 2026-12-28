@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+from collections import deque
 import ctypes
 from ctypes import wintypes
 import json
@@ -20,7 +21,7 @@ import os
 import socket
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 log = logging.getLogger("flow_sentinel.cross_mouse")
 
@@ -28,6 +29,103 @@ DEFAULT_BOARD_UDP_PORT = 8777
 DEFAULT_BOARD_HOSTS: Tuple[str, ...] = ("10.136.161.1",)
 BOARD_W = 640
 BOARD_H = 480
+
+DEFAULT_PROBE_INTERVAL_S = 2.5
+DEFAULT_SLOW_HOOK_MS = 15.0
+DEFAULT_HARD_SLOW_HOOK_MS = 50.0
+DEFAULT_SLOW_HOOK_WINDOW_S = 5.0
+DEFAULT_SLOW_HOOK_MAX_HITS = 2
+
+WM_APP = 0x8000
+WM_APP_SYNC_STATE = WM_APP + 1
+WM_APP_BUTTON = WM_APP + 2
+WM_APP_TRIP_CIRCUIT = WM_APP + 3
+
+THREAD_PRIORITY_NORMAL = 0
+THREAD_PRIORITY_ABOVE_NORMAL = 1
+
+
+class HookLatencyCircuitBreaker:
+    """WH_MOUSE_LL 慢回调自熔断器：防止钩子阻塞拖死 Windows 系统指针。
+
+    默认阈值：
+    - 单次回调耗时 >= 50ms -> 立即熔断；
+    - 5s 滑动窗口内回调耗时 >= 15ms 累计 >= 2 次 -> 立即熔断。
+    """
+
+    def __init__(
+        self,
+        *,
+        slow_threshold_ms: float = DEFAULT_SLOW_HOOK_MS,
+        hard_slow_ms: float = DEFAULT_HARD_SLOW_HOOK_MS,
+        window_s: float = DEFAULT_SLOW_HOOK_WINDOW_S,
+        max_slow_hits: int = DEFAULT_SLOW_HOOK_MAX_HITS,
+    ) -> None:
+        self.slow_threshold_ms = max(1.0, float(slow_threshold_ms))
+        self.hard_slow_ms = max(self.slow_threshold_ms, float(hard_slow_ms))
+        self.window_s = max(0.5, float(window_s))
+        self.max_slow_hits = max(1, int(max_slow_hits))
+        self._hits: Deque[float] = deque()
+        self.tripped: bool = False
+        self.reason: str = ""
+        self.trip_count: int = 0
+        self.last_trip_mono: float = 0.0
+        self.max_elapsed_ms: float = 0.0
+        self.slow_event_count: int = 0
+
+    def record(self, elapsed_ms: float, now_mono: Optional[float] = None) -> Tuple[bool, str]:
+        ms = max(0.0, float(elapsed_ms))
+        if ms > self.max_elapsed_ms:
+            self.max_elapsed_ms = ms
+        if self.tripped:
+            return True, self.reason
+        if ms < self.slow_threshold_ms:
+            return False, ""
+
+        now = time.monotonic() if now_mono is None else float(now_mono)
+        self.slow_event_count += 1
+
+        if ms >= self.hard_slow_ms:
+            self.tripped = True
+            self.reason = f"single_callback_slow:{ms:.1f}ms>={self.hard_slow_ms:.0f}ms"
+            self.trip_count += 1
+            self.last_trip_mono = now
+            return True, self.reason
+
+        cutoff = now - self.window_s
+        while self._hits and self._hits[0] < cutoff:
+            self._hits.popleft()
+        self._hits.append(now)
+
+        if len(self._hits) >= self.max_slow_hits:
+            self.tripped = True
+            self.reason = (
+                f"window_slow_hits:{len(self._hits)}x>={self.slow_threshold_ms:.0f}ms"
+                f"/{self.window_s:.1f}s(last={ms:.1f}ms)"
+            )
+            self.trip_count += 1
+            self.last_trip_mono = now
+            return True, self.reason
+
+        return False, ""
+
+    def reset(self) -> None:
+        self._hits.clear()
+        self.tripped = False
+        self.reason = ""
+
+    def get_status(self) -> Dict[str, Any]:
+        return {
+            "tripped": bool(self.tripped),
+            "reason": self.reason,
+            "trip_count": int(self.trip_count),
+            "slow_event_count": int(self.slow_event_count),
+            "max_elapsed_ms": round(self.max_elapsed_ms, 3),
+            "slow_threshold_ms": self.slow_threshold_ms,
+            "hard_slow_ms": self.hard_slow_ms,
+            "window_s": self.window_s,
+            "max_slow_hits": self.max_slow_hits,
+        }
 
 
 class CrossScreenMouseState:
@@ -254,8 +352,69 @@ def query_windows_portal_bounds(portal_edge: str = "right") -> Tuple[int, int, i
         return (0, 0, 1920, 1080)
 
 
+def _create_win32_libs() -> Tuple[Any, Any]:
+    """创建独立 ctypes WinDLL 实例并显式声明 64 位安全签名，避免污染全局 ctypes.windll。"""
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    LRESULT = ctypes.c_ssize_t
+
+    u32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    u32.DefWindowProcW.restype = LRESULT
+    u32.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+    u32.CallNextHookEx.restype = LRESULT
+    u32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
+    u32.UnhookWindowsHookEx.restype = wintypes.BOOL
+    u32.UnregisterClassW.argtypes = [wintypes.LPCWSTR, wintypes.HINSTANCE]
+    u32.UnregisterClassW.restype = wintypes.BOOL
+    u32.CreateWindowExW.argtypes = [
+        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+    ]
+    u32.CreateWindowExW.restype = wintypes.HWND
+    u32.DestroyWindow.argtypes = [wintypes.HWND]
+    u32.DestroyWindow.restype = wintypes.BOOL
+    u32.GetRawInputData.argtypes = [
+        wintypes.HANDLE, wintypes.UINT, wintypes.LPVOID, ctypes.POINTER(wintypes.UINT), wintypes.UINT
+    ]
+    u32.GetRawInputData.restype = wintypes.UINT
+    u32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
+    u32.SetTimer.restype = ctypes.c_size_t
+    u32.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
+    u32.KillTimer.restype = wintypes.BOOL
+    u32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+    u32.GetMessageW.restype = wintypes.BOOL
+    u32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    u32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    u32.DispatchMessageW.restype = LRESULT
+    u32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+    u32.SetCursorPos.restype = wintypes.BOOL
+    u32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+    u32.GetAsyncKeyState.restype = ctypes.c_short
+    u32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    u32.PostThreadMessageW.restype = wintypes.BOOL
+    u32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    u32.PostMessageW.restype = wintypes.BOOL
+
+    k32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    k32.GetModuleHandleW.restype = wintypes.HINSTANCE
+    k32.GetCurrentThreadId.restype = wintypes.DWORD
+    k32.GetCurrentThread.restype = wintypes.HANDLE
+    k32.SetThreadPriority.argtypes = [wintypes.HANDLE, ctypes.c_int]
+    k32.SetThreadPriority.restype = wintypes.BOOL
+    return u32, k32
+
+
 class CrossScreenMouseBridge:
-    """后台运行 Win32 跨屏鼠标桥，零侵入、支持热开关与自动安全释放。"""
+    """后台运行 Win32 跨屏鼠标桥，按需挂钩、零阻塞探测、无锁快路径与慢回调自熔断。
+
+    关键防卡顿架构约束：
+    1. 网络/在线探测 100% 运行在独立后台线程 `_probe_loop`，严禁在 `_wnd_proc`/`_hook_proc` 阻塞；
+    2. 松果板离线、桥被禁用或熔断器触发时：零 `WH_MOUSE_LL`、零 `RIDEV_INPUTSINK`、零 `WM_TIMER`；
+    3. 即使板端在线，常规桌面使用（未捕获态）亦不安装 `WH_MOUSE_LL`，仅在真正穿越进入板端时动态挂钩、
+       离开瞬间立刻 `UnhookWindowsHookEx` 摘钩；
+    4. `_hook_proc` 零锁、零 `ctypes.cast`、零 I/O，内置慢回调自熔断（>=50ms 单次或 5s 内 >=15ms×2 即刻自摘）。
+    """
 
     def __init__(
         self,
@@ -264,10 +423,21 @@ class CrossScreenMouseBridge:
         udp_port: int = DEFAULT_BOARD_UDP_PORT,
         portal_edge: str = "right",
         sensitivity: float = 0.65,
+        probe_interval_s: float = DEFAULT_PROBE_INTERVAL_S,
+        slow_hook_ms: float = DEFAULT_SLOW_HOOK_MS,
+        hard_slow_hook_ms: float = DEFAULT_HARD_SLOW_HOOK_MS,
+        slow_hook_window_s: float = DEFAULT_SLOW_HOOK_WINDOW_S,
+        slow_hook_max_hits: int = DEFAULT_SLOW_HOOK_MAX_HITS,
+        hook_perf_counter_fn: Optional[Callable[[], float]] = None,
     ) -> None:
         self._board_host_fn = board_host_fn
         self._udp_port = int(udp_port)
+        self._probe_interval_s = max(0.05, float(probe_interval_s))
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            self._sock.setblocking(False)
+        except OSError:
+            pass
         bounds = query_windows_portal_bounds(portal_edge)
         self.state = CrossScreenMouseState(
             screen_left=bounds[0],
@@ -279,39 +449,104 @@ class CrossScreenMouseBridge:
         )
         self._lock = threading.RLock()
         self._stop_evt = threading.Event()
+        self._hwnd_ready = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._probe_thread: Optional[threading.Thread] = None
         self._thread_id: int = 0
+        self._hwnd: int = 0
         self._running: bool = False
+        self._probe_running: bool = False
+        self._probe_count: int = 0
+
+        # Lockless atomic fast-path flags (single-reference reads/writes; never require RLock in _hook_proc)
+        self._enabled_fast: bool = True
+        self._captured_fast: bool = False
+        self._board_online: bool = board_host_fn is None
         self._last_host: str = DEFAULT_BOARD_HOSTS[0]
-        self._last_host_check_mono: float = 0.0
-        self._board_online: bool = False
+        self._hook_installed: bool = False
+        self._raw_input_registered: bool = False
+        self._timer_active: bool = False
+        self._pending_buttons: Deque[Tuple[str, bool]] = deque(maxlen=64)
+
+        self._circuit_breaker = HookLatencyCircuitBreaker(
+            slow_threshold_ms=slow_hook_ms,
+            hard_slow_ms=hard_slow_hook_ms,
+            window_s=slow_hook_window_s,
+            max_slow_hits=slow_hook_max_hits,
+        )
+        self._hook_perf_counter = hook_perf_counter_fn or time.perf_counter
+
         self._last_send_mono: float = 0.0
         self._last_sent_pkt: Optional[Tuple[int, int, int, int, int]] = None
+        self._u32: Optional[Any] = None
+        self._k32: Optional[Any] = None
+        if os.name == "nt":
+            try:
+                self._u32, self._k32 = _create_win32_libs()
+            except Exception as exc:  # fallback(reason=win32_lib_init_deferred_or_non_nt)
+                log.debug("Win32 lib init deferred: %s", exc)
 
-    def _resolve_target_host(self, now_mono: float) -> Tuple[str, bool]:
-        if (now_mono - self._last_host_check_mono) >= 1.5:
-            self._last_host_check_mono = now_mono
-            if self._board_host_fn is not None:
-                try:
-                    h = str(self._board_host_fn() or "").strip()
-                    if h:
-                        self._last_host = h
-                        self._board_online = True
-                    else:
-                        self._board_online = False
-                except Exception as exc:  # fallback(reason=board_host_probe_failure_marks_offline)
-                    log.debug("Board host probe failed in cross-screen bridge: %s", exc)
-                    self._board_online = False
+    def _post_window_msg(self, msg_id: int, wparam: int = 0, lparam: int = 0) -> bool:
+        hwnd = self._hwnd
+        u32 = self._u32
+        if os.name != "nt" or not hwnd or u32 is None:
+            return False
+        try:
+            return bool(u32.PostMessageW(hwnd, int(msg_id), int(wparam), int(lparam)))
+        except Exception as exc:  # fallback(reason=best_effort_post_message_during_shutdown)
+            log.debug("PostMessageW(%#x) skipped: %s", msg_id, exc)
+            return False
+
+    def _run_single_probe(self) -> bool:
+        """执行一次松果板在线探测（严禁在 Win32 消息泵线程内调用）。"""
+        if self._board_host_fn is None:
+            self._board_online = True
+            return True
+        try:
+            h = str(self._board_host_fn() or "").strip()
+            if h:
+                self._last_host = h
+                online = True
             else:
-                self._board_online = True
-        return self._last_host, self._board_online
+                online = False
+        except Exception as exc:  # fallback(reason=board_host_probe_failure_marks_offline)
+            log.debug("Board host probe failed in cross-screen bridge: %s", exc)
+            online = False
+        prev = self._board_online
+        self._board_online = online
+        self._probe_count += 1
+        if (
+            online != prev
+            or (not online and (self._captured_fast or self._hook_installed or self._raw_input_registered))
+            or (online and self._enabled_fast and not self._circuit_breaker.tripped and not self._raw_input_registered)
+        ):
+            self._post_window_msg(WM_APP_SYNC_STATE)
+        return online
+
+    def _probe_loop(self) -> None:
+        """独立后台探测线程：与 Win32 消息泵 100% 物理隔离，绝不阻塞鼠标钩子或系统光标。"""
+        self._probe_running = True
+        try:
+            self._hwnd_ready.wait(timeout=1.0)
+            while not self._stop_evt.is_set():
+                if self._enabled_fast and not self._circuit_breaker.tripped:
+                    self._run_single_probe()
+                if self._stop_evt.wait(self._probe_interval_s):
+                    break
+        finally:
+            self._probe_running = False
 
     def _send_udp_packet(self, pkt: Dict[str, int], *, force: bool = False) -> None:
         now = time.monotonic()
         sig = (pkt["a"], pkt["x"], pkt["y"], pkt["l"], pkt["r"])
         if not force and sig == self._last_sent_pkt and (now - self._last_send_mono) < 0.08:
             return
-        if not force and (now - self._last_send_mono) < 0.015 and pkt["l"] == (self._last_sent_pkt[3] if self._last_sent_pkt else 0) and pkt["r"] == (self._last_sent_pkt[4] if self._last_sent_pkt else 0):
+        if (
+            not force
+            and (now - self._last_send_mono) < 0.015
+            and pkt["l"] == (self._last_sent_pkt[3] if self._last_sent_pkt else 0)
+            and pkt["r"] == (self._last_sent_pkt[4] if self._last_sent_pkt else 0)
+        ):
             return
         host = self._last_host or DEFAULT_BOARD_HOSTS[0]
         try:
@@ -319,7 +554,7 @@ class CrossScreenMouseBridge:
             self._sock.sendto(raw, (host, self._udp_port))
             self._last_send_mono = now
             self._last_sent_pkt = sig
-        except OSError:
+        except (BlockingIOError, OSError):
             pass
 
     def start(self) -> bool:
@@ -329,30 +564,69 @@ class CrossScreenMouseBridge:
             if self._running and self._thread is not None and self._thread.is_alive():
                 return True
             self._stop_evt.clear()
+            self._hwnd_ready.clear()
             t = threading.Thread(target=self._win32_loop, name="flow-cross-mouse", daemon=True)
             self._thread = t
             t.start()
-            return True
+            if self._board_host_fn is not None:
+                pt = threading.Thread(target=self._probe_loop, name="flow-cross-mouse-probe", daemon=True)
+                self._probe_thread = pt
+                pt.start()
+        self._hwnd_ready.wait(timeout=1.0)
+        return bool(self._running)
 
     def stop(self) -> None:
         self._stop_evt.set()
+        self._captured_fast = False
         with self._lock:
             tid = self._thread_id
             if self.state.captured:
                 res = self.state.force_release()
                 self._send_udp_packet(res["packet"], force=True)
-        if os.name == "nt" and tid:
+        if os.name == "nt" and tid and self._u32 is not None:
             try:
-                ctypes.windll.user32.PostThreadMessageW(tid, 0x0012, 0, 0)  # WM_QUIT
+                self._u32.PostThreadMessageW(tid, 0x0012, 0, 0)  # WM_QUIT
             except Exception as exc:  # fallback(reason=hook_thread_already_stopped_on_wm_quit)
                 log.debug("PostThreadMessageW(WM_QUIT) skipped: %s", exc)
         t = self._thread
         if t is not None and t.is_alive():
             t.join(timeout=2.0)
+        pt = self._probe_thread
+        if pt is not None and pt.is_alive():
+            pt.join(timeout=0.5)
         try:
             self._sock.close()
         except OSError:
             pass
+
+    def release_capture(self, *, exit_y_ratio: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        """外部安全释放跨屏捕获（如板端回弹/召回），立即无锁放行并异步摘除 WH_MOUSE_LL。"""
+        self._captured_fast = False
+        with self._lock:
+            if not self.state.captured:
+                self._post_window_msg(WM_APP_SYNC_STATE)
+                return None
+            res = self.state.force_release()
+            b = self.state
+            if exit_y_ratio is not None:
+                ry = int(round(b.screen_top + float(exit_y_ratio) * max(1, b.screen_bottom - b.screen_top)))
+                rx = (b.screen_right - 18) if b.portal_edge == "right" else (b.screen_left + 18)
+            else:
+                rx, ry = res["restore_pos"]
+        self._send_udp_packet(res["packet"], force=True)
+        self._post_window_msg(WM_APP_SYNC_STATE)
+        if os.name == "nt" and self._u32 is not None:
+            try:
+                self._u32.SetCursorPos(int(rx), int(ry))
+            except Exception as exc:  # fallback(reason=best_effort_cursor_restore_on_release)
+                log.debug("SetCursorPos on release_capture skipped: %s", exc)
+        return res
+
+    def reset_circuit_breaker(self) -> Dict[str, Any]:
+        with self._lock:
+            self._circuit_breaker.reset()
+        self._post_window_msg(WM_APP_SYNC_STATE)
+        return self.get_status()
 
     def configure(
         self,
@@ -361,12 +635,20 @@ class CrossScreenMouseBridge:
         portal_edge: Optional[str] = None,
         sensitivity: Optional[float] = None,
     ) -> Dict[str, Any]:
+        need_sync = False
         with self._lock:
             if enabled is not None:
-                self.state.enabled = bool(enabled)
-                if not self.state.enabled and self.state.captured:
-                    res = self.state.force_release()
-                    self._send_udp_packet(res["packet"], force=True)
+                en = bool(enabled)
+                self.state.enabled = en
+                self._enabled_fast = en
+                if en and self._circuit_breaker.tripped:
+                    self._circuit_breaker.reset()
+                if not en:
+                    self._captured_fast = False
+                    if self.state.captured:
+                        res = self.state.force_release()
+                        self._send_udp_packet(res["packet"], force=True)
+                need_sync = True
             if portal_edge is not None:
                 edge = "left" if str(portal_edge).lower() == "left" else "right"
                 self.state.portal_edge = edge
@@ -374,21 +656,34 @@ class CrossScreenMouseBridge:
                 self.state.update_screen_bounds(*b)
             if sensitivity is not None:
                 self.state.sensitivity = max(0.15, min(3.0, float(sensitivity)))
-            return self.get_status()
+            st = self._build_status_locked()
+        if need_sync:
+            self._post_window_msg(WM_APP_SYNC_STATE)
+        return st
+
+    def _build_status_locked(self) -> Dict[str, Any]:
+        st = self.state.get_status()
+        st["running"] = bool(self._running)
+        st["board_host"] = self._last_host
+        st["board_online"] = bool(self._board_online)
+        st["udp_port"] = self._udp_port
+        st["hook_installed"] = bool(self._hook_installed)
+        st["raw_input_registered"] = bool(self._raw_input_registered)
+        st["probe_running"] = bool(self._probe_running)
+        st["probe_count"] = int(self._probe_count)
+        st["circuit_breaker"] = self._circuit_breaker.get_status()
+        return st
 
     def get_status(self) -> Dict[str, Any]:
         with self._lock:
-            st = self.state.get_status()
-            st["running"] = bool(self._running)
-            st["board_host"] = self._last_host
-            st["board_online"] = bool(self._board_online)
-            st["udp_port"] = self._udp_port
-            return st
+            return self._build_status_locked()
 
     def _win32_loop(self) -> None:
-        """Win32 专用消息泵线程：注册 RIDEV_INPUTSINK 原始鼠标 + WH_MOUSE_LL 钩子 + Esc 逃生兜底。"""
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
+        """Win32 专用消息泵线程：零阻塞探测、按需挂钩（离线/未捕获=零 WH_MOUSE_LL）+ 慢回调自熔断。"""
+        user32, kernel32 = self._u32, self._k32
+        if user32 is None or kernel32 is None:
+            user32, kernel32 = _create_win32_libs()
+            self._u32, self._k32 = user32, kernel32
 
         WH_MOUSE_LL = 14
         WM_MOUSEMOVE = 0x0200
@@ -401,23 +696,22 @@ class CrossScreenMouseBridge:
         WM_TIMER = 0x0113
         VK_ESCAPE = 0x1B
         RID_INPUT = 0x10000003
+        RIDEV_REMOVE = 0x00000001
         RIDEV_INPUTSINK = 0x00000100
         RIM_TYPEMOUSE = 0
         HWND_MESSAGE = wintypes.HWND(-3)
+
+        BUTTON_WM_MAP: Dict[int, Tuple[str, bool]] = {
+            WM_LBUTTONDOWN: ("left", True),
+            WM_LBUTTONUP: ("left", False),
+            WM_RBUTTONDOWN: ("right", True),
+            WM_RBUTTONUP: ("right", False),
+        }
 
         LRESULT = ctypes.c_ssize_t
 
         class POINT(ctypes.Structure):
             _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
-
-        class MSLLHOOKSTRUCT(ctypes.Structure):
-            _fields_ = [
-                ("pt", POINT),
-                ("mouseData", wintypes.DWORD),
-                ("flags", wintypes.DWORD),
-                ("time", wintypes.DWORD),
-                ("dwExtraInfo", ctypes.c_size_t),
-            ]
 
         class RAWINPUTDEVICE(ctypes.Structure):
             _fields_ = [
@@ -474,59 +768,179 @@ class CrossScreenMouseBridge:
                 ("hIconSm", wintypes.HICON),
             ]
 
-        user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user32.DefWindowProcW.restype = LRESULT
-        user32.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
-        user32.CallNextHookEx.restype = LRESULT
         user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
         user32.SetWindowsHookExW.restype = wintypes.HHOOK
-        user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
-        user32.UnhookWindowsHookEx.restype = wintypes.BOOL
         user32.RegisterClassExW.argtypes = [ctypes.POINTER(WNDCLASSEXW)]
         user32.RegisterClassExW.restype = wintypes.ATOM
-        user32.UnregisterClassW.argtypes = [wintypes.LPCWSTR, wintypes.HINSTANCE]
-        user32.UnregisterClassW.restype = wintypes.BOOL
-        user32.CreateWindowExW.argtypes = [
-            wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
-            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-            wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
-        ]
-        user32.CreateWindowExW.restype = wintypes.HWND
-        user32.DestroyWindow.argtypes = [wintypes.HWND]
-        user32.DestroyWindow.restype = wintypes.BOOL
         user32.RegisterRawInputDevices.argtypes = [ctypes.POINTER(RAWINPUTDEVICE), wintypes.UINT, wintypes.UINT]
         user32.RegisterRawInputDevices.restype = wintypes.BOOL
-        user32.GetRawInputData.argtypes = [
-            wintypes.HANDLE, wintypes.UINT, wintypes.LPVOID, ctypes.POINTER(wintypes.UINT), wintypes.UINT
-        ]
-        user32.GetRawInputData.restype = wintypes.UINT
-        user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
-        user32.SetTimer.restype = ctypes.c_size_t
-        user32.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
-        user32.KillTimer.restype = wintypes.BOOL
-        user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
-        user32.GetMessageW.restype = wintypes.BOOL
-        user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
-        user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
-        user32.DispatchMessageW.restype = LRESULT
         user32.GetCursorPos.argtypes = [ctypes.POINTER(POINT)]
         user32.GetCursorPos.restype = wintypes.BOOL
-        user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
-        user32.SetCursorPos.restype = wintypes.BOOL
-        user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
-        user32.GetAsyncKeyState.restype = ctypes.c_short
-        user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user32.PostThreadMessageW.restype = wintypes.BOOL
-        kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
-        kernel32.GetModuleHandleW.restype = wintypes.HINSTANCE
-        kernel32.GetCurrentThreadId.restype = wintypes.DWORD
 
         self._thread_id = int(kernel32.GetCurrentThreadId())
         hinst = kernel32.GetModuleHandleW(None)
         cls_name = f"FlowSentinelCrossMouse_{self._thread_id}"
 
-        def _wnd_proc(hwnd, msg, wparam, lparam):
+        hwnd: Any = None
+        hhook: Any = None
+        hook_cb: Any = None
+        cb = self._circuit_breaker
+        perf_counter = self._hook_perf_counter
+
+        def _ensure_hook_installed() -> bool:
+            nonlocal hhook
+            if hhook:
+                self._hook_installed = True
+                return True
+            h = user32.SetWindowsHookExW(WH_MOUSE_LL, hook_cb, None, 0)
+            if not h:
+                h = user32.SetWindowsHookExW(WH_MOUSE_LL, hook_cb, hinst, 0)
+            if not h:
+                log.warning("CrossScreenMouse SetWindowsHookExW failed err=%d", ctypes.get_last_error())
+                self._hook_installed = False
+                return False
+            hhook = h
+            self._hook_installed = True
+            try:
+                kernel32.SetThreadPriority(kernel32.GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL)
+            except Exception as exc:  # fallback(reason=best_effort_hook_thread_priority_boost)
+                log.debug("SetThreadPriority(ABOVE_NORMAL) skipped: %s", exc)
+            return True
+
+        def _ensure_hook_uninstalled() -> None:
+            nonlocal hhook
+            if hhook:
+                try:
+                    user32.UnhookWindowsHookEx(hhook)
+                except Exception as exc:  # fallback(reason=best_effort_win32_hook_cleanup)
+                    log.debug("UnhookWindowsHookEx skipped: %s", exc)
+                hhook = None
+            self._hook_installed = False
+            try:
+                kernel32.SetThreadPriority(kernel32.GetCurrentThread(), THREAD_PRIORITY_NORMAL)
+            except Exception as exc:  # fallback(reason=best_effort_hook_thread_priority_restore)
+                log.debug("SetThreadPriority(NORMAL) skipped: %s", exc)
+
+        def _ensure_raw_input_registered() -> bool:
+            if self._raw_input_registered:
+                return True
+            if not hwnd:
+                return False
+            rid = RAWINPUTDEVICE(0x01, 0x02, RIDEV_INPUTSINK, hwnd)
+            ok = bool(user32.RegisterRawInputDevices(ctypes.byref(rid), 1, ctypes.sizeof(RAWINPUTDEVICE)))
+            self._raw_input_registered = ok
+            if not ok:
+                log.warning("CrossScreenMouse RegisterRawInputDevices(INPUTSINK) failed err=%d", ctypes.get_last_error())
+            return ok
+
+        def _ensure_raw_input_unregistered() -> None:
+            if not self._raw_input_registered:
+                return
+            rid = RAWINPUTDEVICE(0x01, 0x02, RIDEV_REMOVE, None)
+            try:
+                user32.RegisterRawInputDevices(ctypes.byref(rid), 1, ctypes.sizeof(RAWINPUTDEVICE))
+            except Exception as exc:  # fallback(reason=best_effort_raw_input_unregister)
+                log.debug("RegisterRawInputDevices(REMOVE) skipped: %s", exc)
+            self._raw_input_registered = False
+
+        def _ensure_timer_running() -> None:
+            if self._timer_active or not hwnd:
+                return
+            user32.SetTimer(hwnd, 1, 80, None)
+            self._timer_active = True
+
+        def _ensure_timer_stopped() -> None:
+            if not self._timer_active:
+                return
+            if hwnd:
+                try:
+                    user32.KillTimer(hwnd, 1)
+                except Exception as exc:  # fallback(reason=best_effort_timer_kill)
+                    log.debug("KillTimer skipped: %s", exc)
+            self._timer_active = False
+
+        def _exit_capture_cleanup(res: Optional[Dict[str, Any]]) -> None:
+            self._captured_fast = False
+            _ensure_hook_uninstalled()
+            _ensure_timer_stopped()
+            self._pending_buttons.clear()
+            if res is not None:
+                self._send_udp_packet(res["packet"], force=True)
+                rx, ry = res["restore_pos"]
+                user32.SetCursorPos(int(rx), int(ry))
+
+        def _sync_win32_resources() -> None:
+            should_listen = bool(self._enabled_fast and self._board_online and not cb.tripped)
+            if not should_listen:
+                self._captured_fast = False
+                _ensure_hook_uninstalled()
+                _ensure_timer_stopped()
+                _ensure_raw_input_unregistered()
+                self._pending_buttons.clear()
+                res: Optional[Dict[str, Any]] = None
+                with self._lock:
+                    if self.state.captured:
+                        res = self.state.force_release()
+                if res is not None:
+                    self._send_udp_packet(res["packet"], force=True)
+                    rx, ry = res["restore_pos"]
+                    user32.SetCursorPos(int(rx), int(ry))
+                return
+
+            _ensure_raw_input_registered()
+            with self._lock:
+                is_cap = self.state.captured
+            if is_cap:
+                if _ensure_hook_installed():
+                    self._captured_fast = True
+                    _ensure_timer_running()
+                else:
+                    self._captured_fast = False
+                    with self._lock:
+                        res_fail = self.state.force_release()
+                    self._send_udp_packet(res_fail["packet"], force=True)
+                    _ensure_timer_stopped()
+            else:
+                self._captured_fast = False
+                _ensure_hook_uninstalled()
+                _ensure_timer_stopped()
+
+        def _hook_proc(nCode, wParam, lParam):
+            # 极速零锁快路径：未捕获/非 HC_ACTION 直接透传，零 RLock、零 ctypes.cast、零 I/O
+            if nCode < 0 or not self._captured_fast:
+                return user32.CallNextHookEx(None, nCode, wParam, lParam)
+            try:
+                t0 = perf_counter()
+                swallow = False
+                if wParam == WM_MOUSEMOVE or wParam == WM_MOUSEWHEEL:
+                    swallow = True
+                else:
+                    btn_spec = BUTTON_WM_MAP.get(wParam)
+                    if btn_spec is not None:
+                        self._pending_buttons.append(btn_spec)
+                        if hwnd:
+                            user32.PostMessageW(hwnd, WM_APP_BUTTON, 0, 0)
+                        swallow = True
+                elapsed_ms = (perf_counter() - t0) * 1000.0
+                if elapsed_ms >= cb.slow_threshold_ms:
+                    tripped, _reason = cb.record(elapsed_ms, time.monotonic())
+                    if tripped:
+                        self._captured_fast = False
+                        if hwnd:
+                            user32.PostMessageW(hwnd, WM_APP_TRIP_CIRCUIT, 0, 0)
+                        return user32.CallNextHookEx(None, nCode, wParam, lParam)
+                if swallow:
+                    return 1
+            except Exception:  # fallback(reason=ll_mouse_hook_must_never_crash_or_stall)
+                self._captured_fast = False
+                if hwnd:
+                    user32.PostMessageW(hwnd, WM_APP_TRIP_CIRCUIT, 0, 0)
+            return user32.CallNextHookEx(None, nCode, wParam, lParam)
+
+        def _wnd_proc(cur_hwnd, msg, wparam, lparam):
             if msg == WM_INPUT:
+                if not self._enabled_fast or not self._board_online or cb.tripped:
+                    return 0
                 size = wintypes.UINT(ctypes.sizeof(RAWINPUT))
                 ri = RAWINPUT()
                 got = user32.GetRawInputData(
@@ -541,7 +955,6 @@ class CrossScreenMouseBridge:
                     dy = int(ri.mouse.lLastY)
                     if dx != 0 or dy != 0:
                         now = time.monotonic()
-                        _host, online = self._resolve_target_host(now)
                         pt = POINT()
                         user32.GetCursorPos(ctypes.byref(pt))
                         with self._lock:
@@ -550,57 +963,72 @@ class CrossScreenMouseBridge:
                                 dy,
                                 cursor_x=int(pt.x),
                                 cursor_y=int(pt.y),
-                                board_online=online,
+                                board_online=bool(self._board_online),
                                 now_mono=now,
                             )
                         ev = res.get("event")
                         if ev == "enter":
-                            ax, ay = res["anchor"]
-                            user32.SetCursorPos(int(ax), int(ay))
-                            self._send_udp_packet(res["packet"], force=True)
+                            if _ensure_hook_installed():
+                                self._captured_fast = True
+                                _ensure_timer_running()
+                                ax, ay = res["anchor"]
+                                user32.SetCursorPos(int(ax), int(ay))
+                                self._send_udp_packet(res["packet"], force=True)
+                            else:
+                                with self._lock:
+                                    rel = self.state.force_release(now_mono=now)
+                                _exit_capture_cleanup(rel)
                         elif ev == "move":
                             self._send_udp_packet(res["packet"])
                         elif ev == "exit":
-                            rx, ry = res["restore_pos"]
-                            self._send_udp_packet(res["packet"], force=True)
-                            user32.SetCursorPos(int(rx), int(ry))
+                            _exit_capture_cleanup(res)
+                return 0
+            if msg == WM_APP_BUTTON:
+                while self._pending_buttons:
+                    try:
+                        btn, down = self._pending_buttons.popleft()
+                    except IndexError:
+                        break
+                    with self._lock:
+                        res = self.state.process_button(btn, down)
+                    if res.get("event") == "button":
+                        self._send_udp_packet(res["packet"], force=True)
+                return 0
+            if msg == WM_APP_TRIP_CIRCUIT:
+                log.warning(
+                    "CrossScreenMouse WH_MOUSE_LL circuit breaker TRIPPED (%s); auto-unhooking to protect desktop cursor",
+                    cb.reason or "hook_exception",
+                )
+                _sync_win32_resources()
+                return 0
+            if msg == WM_APP_SYNC_STATE:
+                _sync_win32_resources()
                 return 0
             if msg == WM_TIMER:
                 now = time.monotonic()
-                _host, online = self._resolve_target_host(now)
                 esc_pressed = bool(user32.GetAsyncKeyState(VK_ESCAPE) & 0x8000)
+                online = bool(self._board_online)
+                enabled = bool(self._enabled_fast)
+                res = None
+                keepalive_pkt: Optional[Dict[str, int]] = None
                 with self._lock:
                     if self.state.captured:
-                        if esc_pressed or not online or not self.state.enabled:
+                        if esc_pressed or not online or not enabled or cb.tripped:
                             res = self.state.force_release(now_mono=now)
                         else:
                             res = self.state.check_idle_timeout(now_mono=now)
-                        if res is not None:
-                            rx, ry = res["restore_pos"]
-                            self._send_udp_packet(res["packet"], force=True)
-                            user32.SetCursorPos(int(rx), int(ry))
-                        else:
-                            # 定时保活心跳，防止松果端超时隐藏光标
-                            self._send_udp_packet(self.state.build_packet(), force=False)
+                            if res is None:
+                                keepalive_pkt = self.state.build_packet()
+                if res is not None:
+                    _exit_capture_cleanup(res)
+                    if not online or not enabled or cb.tripped:
+                        _sync_win32_resources()
+                elif keepalive_pkt is not None:
+                    self._send_udp_packet(keepalive_pkt, force=False)
+                else:
+                    _ensure_timer_stopped()
                 return 0
-            return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
-
-        def _hook_proc(nCode, wParam, lParam):
-            if nCode >= 0:
-                with self._lock:
-                    cap = self.state.captured
-                if cap:
-                    if wParam == WM_MOUSEMOVE or wParam == WM_MOUSEWHEEL:
-                        return 1
-                    if wParam in (WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP):
-                        btn = "left" if wParam in (WM_LBUTTONDOWN, WM_LBUTTONUP) else "right"
-                        down = wParam in (WM_LBUTTONDOWN, WM_RBUTTONDOWN)
-                        with self._lock:
-                            res = self.state.process_button(btn, down)
-                        if res.get("event") == "button":
-                            self._send_udp_packet(res["packet"], force=True)
-                        return 1
-            return user32.CallNextHookEx(None, nCode, wParam, lParam)
+            return user32.DefWindowProcW(cur_hwnd, msg, wparam, lparam)
 
         wnd_cb = WNDPROC(_wnd_proc)
         hook_cb = HOOKPROC(_hook_proc)
@@ -611,25 +1039,17 @@ class CrossScreenMouseBridge:
         wc.hInstance = hinst
         wc.lpszClassName = cls_name
         atom = user32.RegisterClassExW(ctypes.byref(wc))
-        hwnd = None
-        hhook = None
         try:
             hwnd = user32.CreateWindowExW(0, cls_name, "", 0, 0, 0, 0, 0, HWND_MESSAGE, None, hinst, None)
             if not hwnd:
                 log.warning("CrossScreenMouse failed to create message window")
                 return
-            rid = RAWINPUTDEVICE(0x01, 0x02, RIDEV_INPUTSINK, hwnd)
-            if not user32.RegisterRawInputDevices(ctypes.byref(rid), 1, ctypes.sizeof(RAWINPUTDEVICE)):
-                log.warning("CrossScreenMouse RegisterRawInputDevices failed")
-                return
-            hhook = user32.SetWindowsHookExW(WH_MOUSE_LL, hook_cb, None, 0)
-            if not hhook:
-                log.warning("CrossScreenMouse SetWindowsHookExW failed")
-                return
-            user32.SetTimer(hwnd, 1, 80, None)
+            self._hwnd = int(hwnd)
             self._running = True
+            self._hwnd_ready.set()
+            _sync_win32_resources()
             log.info(
-                "CrossScreenMouse bridge live: edge=%s bounds=%s -> UDP :%d",
+                "CrossScreenMouse bridge ready (on-demand hook, zero-hook when offline/uncaptured): edge=%s bounds=%s -> UDP :%d",
                 self.state.portal_edge,
                 (self.state.screen_left, self.state.screen_top, self.state.screen_right, self.state.screen_bottom),
                 self._udp_port,
@@ -645,14 +1065,14 @@ class CrossScreenMouseBridge:
             log.warning("CrossScreenMouse loop error: %s", exc)
         finally:
             self._running = False
-            if hhook:
-                try:
-                    user32.UnhookWindowsHookEx(hhook)
-                except Exception as exc:  # fallback(reason=best_effort_win32_hook_cleanup)
-                    log.debug("UnhookWindowsHookEx cleanup skipped: %s", exc)
+            self._captured_fast = False
+            self._hwnd_ready.set()
+            _ensure_hook_uninstalled()
+            _ensure_timer_stopped()
+            _ensure_raw_input_unregistered()
+            self._hwnd = 0
             if hwnd:
                 try:
-                    user32.KillTimer(hwnd, 1)
                     user32.DestroyWindow(hwnd)
                 except Exception as exc:  # fallback(reason=best_effort_win32_hwnd_cleanup)
                     log.debug("DestroyWindow cleanup skipped: %s", exc)

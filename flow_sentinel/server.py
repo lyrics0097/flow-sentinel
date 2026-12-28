@@ -457,7 +457,7 @@ def create_app(
 
     app = FastAPI(
         title="松果心流副驾 · FlowSentinel",
-        version="1.0.0",
+        version="1.0.1",
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
@@ -808,16 +808,7 @@ def main() -> None:
 
         def _on_board_portal_exit(reason: str, exit_y_ratio: float) -> None:
             if reason in ("drag_back", "pinball_fling") and bridge.state.captured:
-                res = bridge.state.force_release()
-                bridge._send_udp_packet(res["packet"], force=True)
-                try:
-                    import ctypes
-                    b = bridge.state
-                    ry = int(round(b.screen_top + exit_y_ratio * max(1, b.screen_bottom - b.screen_top)))
-                    rx = (b.screen_right - 18) if b.portal_edge == "right" else (b.screen_left + 18)
-                    ctypes.windll.user32.SetCursorPos(rx, ry)
-                except Exception as exc:  # fallback(reason=best_effort_cursor_return_on_portal_exit)
-                    logging.getLogger("flow_sentinel.server").debug("SetCursorPos on portal exit skipped: %s", exc)
+                bridge.release_capture(exit_y_ratio=exit_y_ratio)
 
         app.state.engine._on_board_portal_exit_cb = _on_board_portal_exit
     quiet_polling = not args.verbose_access_log

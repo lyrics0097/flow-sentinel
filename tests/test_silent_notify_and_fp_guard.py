@@ -560,7 +560,7 @@ def test_silent_mode_blocks_voice_keeps_bubble_and_dispatches_popups(tmp_path: P
         engine.close()
 
 
-# ------------------------------------------------------------------ 8. simulate_scenario("phone_caught") 默认 dry_run=True 绝不乱推老板手机
+# ------------------------------------------------------------------ 8. simulate_scenario("phone_caught") 默认 dry_run=True 绝不乱推用户手机
 def test_simulate_scenario_phone_caught_defaults_dry_run_zero_spam(tmp_path: Path) -> None:
     desktop_calls: List[str] = []
     phone_calls: List[str] = []
@@ -670,7 +670,7 @@ def test_api_v13_contracts_and_test_notify_roundtrip(tmp_path: Path) -> None:
         # 5) /api/actions/test_notify 真实通道（mock sender）支持 desktop / phone / both 与 persona 兼容
         r_live = client.post(
             "/api/actions/test_notify",
-            json={"channel": "both", "message": "老板亲测弹窗", "persona": "gentle", "dry_run": False},
+            json={"channel": "both", "message": "手动测试弹窗", "persona": "gentle", "dry_run": False},
         )
         assert r_live.status_code == 200
         bl = r_live.json()

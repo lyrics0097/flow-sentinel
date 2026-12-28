@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flow-sentinel"
-version = "1.0.0"
+version = "1.0.1"
 description = "FlowSentinel: Edge-cloud desktop developer copilot combining PineaCAM (MaixCAM2 / AX630C), Win32 WM_INPUT + UDP :8777 cross-screen bridge, MiniCPM-V-4.7, VoxCPM2, and SQLite WAL+FTS5."
 readme = "README.md"
 license = { text = "MIT" }

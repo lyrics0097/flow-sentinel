@@ -2185,7 +2185,7 @@ class FlowSentinelEngine:
         return {
             "ok": True,
             "service": "flow_sentinel",
-            "version": "1.3.0",
+            "version": "1.0.1",
             "product": "FlowSentinel",
             "mode": "LIVE" if self.vlm.config.is_live else "MOCK",
             "sqlite_journal_mode": self.store.get_journal_mode(),

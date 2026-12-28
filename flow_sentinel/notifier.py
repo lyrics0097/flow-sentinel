@@ -8,7 +8,7 @@
 2. **0 黑框、0 声音、0 抢焦点**：Windows 桌面弹窗通过 `powershell.exe -EncodedCommand`
    + `CREATE_NO_WINDOW=0x08000000` 调用 WinRT `ToastNotificationManager` 并强制 `<audio silent="true"/>`；
 3. **分级防轰炸冷却**：桌面弹窗默认冷却 `>= 45s`，手机推送默认冷却 `>= 180s`；
-4. **严格 `dry_run` 隔离**：单测与 `simulate_scenario` 默认 `dry_run=True`，绝不向老板手机乱发测试消息。
+4. **严格 `dry_run` 隔离**：单测与 `simulate_scenario` 默认 `dry_run=True`，绝不向用户手机乱发测试消息。
 """
 from __future__ import annotations
 

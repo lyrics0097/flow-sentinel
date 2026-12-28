@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>松果心流副驾 · FlowSentinel</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230D0F12'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23F3F5F8' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='16' r='3.2' fill='none' stroke='%2310B981' stroke-width='1.8'/%3E%3Cpath d='M16 4v3M16 25v3M4 16h3M25 16h3' stroke='%236366F1' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css?v=1.4" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 1. 52px 单行精密仪器顶栏 -->
+    <header class="top-bar">
+      <!-- 左侧：线框雷达镜片标识 + 品牌名 -->
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <svg class="ui-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="8.5" />
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2" />
+            <path d="M15.2 8.8l2.5-2.5" />
+          </svg>
+        </div>
+        <span class="brand-name">松果心流副驾</span>
+        <span class="brand-sub">物理眼 × 电脑脑</span>
+      </div>
+
+      <!-- 中部：实时状态胶囊 + 门控节能徽章 -->
+      <div class="top-center">
+        <div id="status-capsule" class="status-capsule is-focus" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-capsule-text" class="status-capsule-text">深度专注中</span>
+        </div>
+
+        <div id="gate-savings-badge" class="gate-badge" title="本地轻量门控过滤常规静止画面，大幅节省深度视觉算力">
+          <svg class="ui-ico gate-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <polyline points="9 12 11 14 15 10" />
+          </svg>
+          <span id="gate-savings-text">本地门控省算力 94%</span>
+        </div>
+      </div>
+
+      <!-- 右侧：连接点 + 语音人设快切 + 静音 + 书签抽屉 + 设置抽屉 -->
+      <div class="top-right">
+        <span id="pill-conn" class="conn-indicator" role="status" aria-live="polite">
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span id="pill-conn-text">演示模式</span>
+        </span>
+
+        <div id="persona-switcher" class="persona-seg" role="radiogroup" aria-label="语音提醒人设">
+          <button class="persona-opt active" type="button" role="radio" aria-checked="true" data-persona="sharp">毒舌教官</button>
+          <button class="persona-opt" type="button" role="radio" aria-checked="false" data-persona="gentle">温柔学姐</button>
+          <button class="persona-opt" type="button" role="radio" aria-checked="false" data-persona="mentor">沉稳导师</button>
+        </div>
+
+        <div class="top-tools">
+          <button id="btn-mascot-toggle" class="top-mascot-btn" type="button" aria-pressed="false" title="一键召唤或收起独立透明桌面宠物「松果小瑞」">
+            <span class="mascot-btn-dot" aria-hidden="true"></span>
+            <svg class="ui-ico mascot-btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="6.8" />
+              <ellipse cx="12" cy="12.2" rx="10.4" ry="3.2" transform="rotate(-20 12 12)" opacity="0.82" />
+              <circle cx="9.6" cy="11.5" r="1.15" fill="currentColor" stroke="none" />
+              <circle cx="14.4" cy="11.5" r="1.15" fill="currentColor" stroke="none" />
+              <path d="M10.8 14.3 Q12 15.3 13.2 14.3" stroke-width="1.2" />
+            </svg>
+            <span id="mascot-toggle-label" class="mascot-btn-label">召唤桌宠</span>
+          </button>
+
+          <button id="btn-mute" class="top-icon-btn" type="button" aria-pressed="false" aria-label="切换静音自习模式" title="切换静音自习模式（关闭语音外放，改用无声弹窗提醒）">
+            <span id="mute-ico-wrap" class="btn-ico-wrap" aria-hidden="true">
+              <svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+            </span>
+            <span id="mute-mode-label" class="mute-btn-label is-hidden">静音弹窗</span>
+          </button>
+
+          <button id="btn-bookmarks-drawer" class="top-btn" type="button" aria-expanded="false" aria-controls="bookmarks-drawer">
+            <svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+            </svg>
+            <span class="top-btn-label">重点书签库</span>
+            <span id="top-bookmark-count" class="count-badge">0</span>
+          </button>
+
+          <button id="btn-settings-drawer" class="top-btn" type="button" aria-expanded="false" aria-controls="settings-drawer">
+            <svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span class="top-btn-label">设置</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. 主工作区：极简两栏（左 ~50% 取景与双模态实况 · 右 ~50% 心流成果面板） -->
+    <main class="workspace-grid">
+      <!-- 左栏：松果平放取景窗 + 双模态实况卡 -->
+      <section class="panel panel-stage" aria-label="松果平放取景窗与双模态实况">
+        <!-- 上方控制条 -->
+        <div class="stage-bar">
+          <button id="btn-live-stream" class="stage-live-btn" type="button" aria-pressed="false">
+            <svg class="ui-ico live-cam-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="23 7 16 12 23 17 23 7" />
+              <rect x="1" y="5" width="15" height="14" rx="2" />
+            </svg>
+            <span class="live-dot" aria-hidden="true"></span>
+            <span id="live-btn-label">开启实时镜头</span>
+          </button>
+
+          <div class="hw-status-badges" aria-label="硬件联动状态">
+            <button id="badge-board-pet" class="hw-badge is-offline" type="button" data-sync="offline" title="松果实体屏离线，连接松果后自动同萌（点击打开硬件设置）">
+              <span class="hw-badge-dot" aria-hidden="true"></span>
+              <span id="badge-board-pet-text" class="hw-badge-text">实体屏同萌</span>
+            </button>
+
+            <button id="badge-dual-cam" class="hw-badge is-standby" type="button" data-active="false" title="未开启电脑前置镜头双视角辅助（点击前往设置开启）">
+              <svg class="ui-ico hw-badge-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 7l-6 5 6 5V7z" />
+                <rect x="2" y="6" width="14" height="12" rx="2" />
+                <circle cx="9" cy="12" r="2.2" />
+              </svg>
+              <span id="badge-dual-cam-text" class="hw-badge-text">双视角协同</span>
+            </button>
+          </div>
+
+          <div class="stage-bar-right">
+            <button id="btn-dual-guard" class="stage-chip-btn is-on" type="button" aria-pressed="true">
+              <span class="chip-dot" aria-hidden="true"></span>
+              <span id="dual-guard-label">双模态护航 · 开启</span>
+            </button>
+
+            <button id="btn-auto-act" class="stage-chip-btn is-on" type="button" aria-pressed="true" title="自动执行静音暂停或离座防窥护屏">
+              <span class="chip-dot" aria-hidden="true"></span>
+              <span id="auto-act-label">自动控电脑 · 开启</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 中心 16:9 哑光取景视口 -->
+        <div id="viewport-wrap" class="stage-frame">
+          <!-- 实时镜头流 / 演示剧场画面 -->
+          <img id="stage-live-img" class="stage-live-img" alt="松果平放桌面实时画面" />
+          <img id="stage-demo-img" class="stage-demo-img" alt="双模态场景预览画面" />
+
+          <!-- 精密取景四角准星 -->
+          <span class="vf-tick vf-tl" aria-hidden="true"></span>
+          <span class="vf-tick vf-tr" aria-hidden="true"></span>
+          <span class="vf-tick vf-bl" aria-hidden="true"></span>
+          <span class="vf-tick vf-br" aria-hidden="true"></span>
+
+          <!-- 顶部半透明「物理眼 × 电脑脑」双模态融合状态条 -->
+          <div id="fusion-hud-bar" class="fusion-hud-bar" role="status" aria-live="polite">
+            <div class="fusion-half fusion-physical">
+              <span class="fusion-tag">
+                <svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <span>物理眼</span>
+              </span>
+              <span id="fusion-physical-val" class="fusion-val is-emerald">正面专注</span>
+            </div>
+
+            <span class="fusion-cross" aria-hidden="true">×</span>
+
+            <div class="fusion-half fusion-os">
+              <span class="fusion-tag">
+                <svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <line x1="8" y1="21" x2="16" y2="21" />
+                  <line x1="12" y1="17" x2="12" y2="21" />
+                </svg>
+                <span>电脑脑</span>
+              </span>
+              <span id="fusion-os-val" class="fusion-val">VS Code · server.py · 活跃</span>
+            </div>
+          </div>
+
+          <!-- 未开镜头时的极简优雅占位卡 + 1 排 5 演示剧场快捷按钮 -->
+          <div id="stage-placeholder" class="stage-placeholder">
+            <div class="placeholder-schematic" aria-hidden="true">
+              <svg class="ui-ico" viewBox="0 0 120 64" width="108" height="58" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <!-- 笔记本轮廓 -->
+                <rect x="14" y="10" width="54" height="34" rx="4" stroke="rgba(243,245,248,0.45)" />
+                <path d="M8 46h66l-4 5H12l-4-5z" stroke="rgba(243,245,248,0.38)" />
+                <!-- 松果平放相机 -->
+                <rect x="82" y="34" width="26" height="16" rx="4" stroke="rgba(243,245,248,0.85)" />
+                <circle cx="95" cy="42" r="4.2" stroke="#10B981" />
+                <!-- 广角视线扇区 -->
+                <path d="M95 34L84 14M95 34L108 14" stroke="#6366F1" stroke-dasharray="2.5 2.5" />
+                <path d="M86 17a18 18 0 0 1 19 0" stroke="#10B981" />
+              </svg>
+            </div>
+            <div class="placeholder-title">把松果平放电脑旁即可，0 支架 0 调焦</div>
+            <div class="placeholder-sub">物理眼感知专注姿态与隔空手势，电脑脑实时融合当前窗口，区分看网课与真摸鱼</div>
+
+            <div class="demo-theater-wrap" aria-label="单人演示剧场">
+              <div class="demo-theater-label">一键演练 · 双模态演示剧场</div>
+              <div class="demo-theater-row" role="group" aria-label="演示场景">
+                <button class="demo-btn" type="button" data-scenario="study_bilibili">看网课放行</button>
+                <button class="demo-btn" type="button" data-scenario="phone_caught">代码屏摸鱼抓包</button>
+                <button class="demo-btn" type="button" data-scenario="thumb_bookmark">竖大拇指存屏</button>
+                <button class="demo-btn" type="button" data-scenario="palm_mute">举手静音</button>
+                <button class="demo-btn" type="button" data-scenario="away_and_return">离座护屏与回座</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 演示场景激活态：底部精简剧场切换条（不遮挡告警卡） -->
+          <div id="demo-dock-bar" class="demo-dock-bar is-hidden" role="group" aria-label="切换演示场景">
+            <button class="demo-mini-btn" type="button" data-scenario="study_bilibili">看网课放行</button>
+            <button class="demo-mini-btn" type="button" data-scenario="phone_caught">摸鱼抓包</button>
+            <button class="demo-mini-btn" type="button" data-scenario="thumb_bookmark">竖拇指存屏</button>
+            <button class="demo-mini-btn" type="button" data-scenario="palm_mute">举手静音</button>
+            <button class="demo-mini-btn" type="button" data-scenario="away_and_return">离座护屏</button>
+            <button id="btn-exit-demo-view" class="demo-mini-btn is-reset" type="button" title="返回桌面引导视图">收起预览</button>
+          </div>
+
+          <!-- 摸鱼告警浮层（仅 PHONE_ALERT 激活，温和红边呼吸 + 窗口上下文精准提醒） -->
+          <div id="phone-alert-banner" class="phone-alert-banner is-hidden" role="alert">
+            <div class="alert-left">
+              <span class="alert-icon" aria-hidden="true">
+                <svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                  <line x1="12" y1="9" x2="12" y2="13" />
+                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+              </span>
+              <div class="alert-copy">
+                <div class="alert-title-row">
+                  <span id="phone-alert-title" class="alert-title">摸鱼干预 · 检测到持续低头刷手机</span>
+                  <span id="phone-alert-win" class="alert-win-chip">VS Code · server.py</span>
+                </div>
+                <div id="phone-alert-msg" class="alert-msg">代码还停在 server.py 呢，先把手机放回桌面，把当前接口跑通再休息。</div>
+              </div>
+            </div>
+            <button id="btn-dismiss-alert" class="alert-dismiss-btn" type="button">已放下手机</button>
+          </div>
+
+          <!-- 手势 / 网课放行轻量反馈胶囊 -->
+          <div id="cue-overlay-pill" class="cue-overlay-pill is-hidden" role="status" aria-live="polite">
+            <span id="cue-overlay-ico" class="cue-ico" aria-hidden="true"></span>
+            <div class="cue-copy">
+              <div id="cue-overlay-title" class="cue-title">网课专注已智能放行</div>
+              <div id="cue-overlay-sub" class="cue-sub">双模态确认正在看网课，不触发摸鱼提醒</div>
+            </div>
+          </div>
+
+          <!-- 松果小瑞 · 超萌可爱同源矢量实时陪伴微件（锚定视口右下角，智能避让底栏与告警卡） -->
+          <div id="xiaorui-stage-widget" class="xiaorui-stage-widget" data-state="focusing">
+            <!-- 半透明短气泡（状态刷新时浮现，静止自动柔和隐藏） -->
+            <div id="xiaorui-bubble" class="xiaorui-bubble" role="status" aria-live="polite">
+              <span id="xiaorui-bubble-tag" class="xiaorui-bubble-tag">专注陪伴</span>
+              <span id="xiaorui-bubble-text" class="xiaorui-bubble-text">看着你专心写代码呢</span>
+            </div>
+
+            <!-- 点击小瑞展开/收起的极简快捷弹层 -->
+            <div id="xiaorui-quick-popover" class="xiaorui-quick-popover is-hidden" role="menu" aria-label="松果小瑞快捷操作">
+              <button id="btn-xiaorui-summon-pop" class="xr-pop-btn is-primary" type="button" role="menuitem">
+                <span class="xr-pop-dot" aria-hidden="true"></span>
+                <span id="xiaorui-pop-summon-label">一键召唤桌面小瑞</span>
+              </button>
+              <button id="btn-xiaorui-poke" class="xr-pop-btn" type="button" role="menuitem">
+                <span>戳戳小瑞互动</span>
+              </button>
+            </div>
+
+            <!-- 同源纯内联 SVG「超萌松果小瑞」本体按钮 -->
+            <button id="xiaorui-orb-btn" class="xiaorui-orb-btn" type="button" aria-expanded="false" aria-controls="xiaorui-quick-popover" aria-label="松果小瑞：点击展开或召唤桌面桌宠">
+              <svg id="xiaorui-stage-svg" class="xiaorui-svg" viewBox="0 0 120 120" width="84" height="84" aria-hidden="true">
+                <defs>
+                  <radialGradient id="xr-halo-grad" cx="50%" cy="52%" r="50%">
+                    <stop offset="0%" stop-color="var(--xr-accent)" stop-opacity="0.46" />
+                    <stop offset="56%" stop-color="var(--xr-accent)" stop-opacity="0.15" />
+                    <stop offset="100%" stop-color="var(--xr-accent)" stop-opacity="0" />
+                  </radialGradient>
+                  <radialGradient id="xr-orb-body" cx="42%" cy="28%" r="74%">
+                    <stop offset="0%" stop-color="#2E3D5E" />
+                    <stop offset="48%" stop-color="#141C2E" />
+                    <stop offset="100%" stop-color="#080C16" />
+                  </radialGradient>
+                  <linearGradient id="xr-glass-shine" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38" />
+                    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+                  </linearGradient>
+                  <radialGradient id="xr-blush-grad" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#FF8DA1" stop-opacity="0.88" />
+                    <stop offset="62%" stop-color="#FF8DA1" stop-opacity="0.34" />
+                    <stop offset="100%" stop-color="#FF8DA1" stop-opacity="0" />
+                  </radialGradient>
+                  <radialGradient id="xr-blush-pout" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#FF748C" stop-opacity="0.95" />
+                    <stop offset="65%" stop-color="#FF748C" stop-opacity="0.42" />
+                    <stop offset="100%" stop-color="#FF748C" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+
+                <!-- 1. 外层柔光环境晕 -->
+                <circle class="xr-halo" cx="60" cy="62" r="54" fill="url(#xr-halo-grad)" />
+
+                <!-- 2. 深靛护盾态能量结界（仅 away_shield 显示） -->
+                <path class="xr-shield-aura" d="M60 14 L94 27 V57 C94 80.5 79 95.5 60 103.5 C41 95.5 26 80.5 26 57 V27 Z" fill="none" stroke="var(--xr-accent)" stroke-width="1.45" stroke-linejoin="round" />
+
+                <!-- 3. 3D 倾斜荧光星轨（后弧） -->
+                <g class="xr-orbit-back" transform="rotate(-19 60 63)">
+                  <path d="M 11 63 A 49 15.5 0 0 1 109 63" fill="none" stroke="var(--xr-orbit)" stroke-width="1.4" stroke-linecap="round" opacity="0.38" />
+                  <circle cx="99" cy="53" r="2.2" fill="var(--xr-eye)" opacity="0.78" />
+                </g>
+
+                <!-- 4. 靛蓝星芒态外围闪耀微星（仅 thumb_bookmark 显示） -->
+                <g class="xr-sparkles">
+                  <path d="M22 31 L23.5 35.1 L27.6 36.6 L23.5 38.1 L22 42.2 L20.5 38.1 L16.4 36.6 L20.5 35.1 Z" fill="var(--xr-eye)" />
+                  <path d="M98 29 L99.2 32.3 L102.5 33.5 L99.2 34.7 L98 38 L96.8 34.7 L93.5 33.5 L96.8 32.3 Z" fill="var(--xr-eye)" />
+                </g>
+
+                <!-- 5. 圆润 Q 弹发光小精灵团子主体 -->
+                <g class="xr-body-group">
+                  <!-- 顶部灵动小星点呆毛 -->
+                  <g class="xr-top-sensor">
+                    <path d="M60 28 Q61.2 22.5 60 19" fill="none" stroke="var(--xr-orbit)" stroke-width="1.4" stroke-linecap="round" opacity="0.7" />
+                    <circle cx="60" cy="18.2" r="5" fill="var(--xr-accent)" opacity="0.3" />
+                    <circle cx="60" cy="18.2" r="2.5" fill="var(--xr-eye)" />
+                    <circle cx="59.3" cy="17.5" r="0.9" fill="#FFFFFF" />
+                  </g>
+
+                  <!-- 深空果冻玻璃球体 -->
+                  <circle cx="60" cy="63" r="34.5" fill="url(#xr-orb-body)" />
+                  <path d="M35 45 A28 28 0 0 1 85 45 A36 17 0 0 0 35 45 Z" fill="url(#xr-glass-shine)" />
+                  <circle class="xr-orb-rim" cx="60" cy="63" r="34.5" fill="none" stroke="var(--xr-accent)" stroke-width="1.7" opacity="0.82" />
+
+                  <!-- 宽阔圆润内凹小脸面罩 -->
+                  <rect x="32.5" y="45.5" width="55" height="35" rx="17.5" fill="#060A13" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+
+                  <!-- 常驻粉嫩珊瑚双颊腮红（径向柔晕，鼓腮/专注/开心生动萌） -->
+                  <g class="xr-cheeks">
+                    <ellipse class="xr-cheek xr-cheek-l" cx="39.5" cy="69.2" rx="6.2" ry="3.6" fill="url(#xr-blush-grad)" />
+                    <ellipse class="xr-cheek xr-cheek-r" cx="80.5" cy="69.2" rx="6.2" ry="3.6" fill="url(#xr-blush-grad)" />
+                  </g>
+
+                  <!-- 6. 八态超萌水灵灵大眼 + 精致极简小表情嘴 -->
+                  <!-- 6a. focusing：翡翠柔光 · 水灵大萌眼（一大一小双高光）+ 柔和微笑弧 -->
+                  <g class="xr-eyes xr-eyes-focusing">
+                    <ellipse cx="47.5" cy="59.8" rx="7.2" ry="8.8" fill="var(--xr-accent)" opacity="0.28" />
+                    <ellipse cx="72.5" cy="59.8" rx="7.2" ry="8.8" fill="var(--xr-accent)" opacity="0.28" />
+                    <ellipse cx="47.5" cy="59.8" rx="5.5" ry="7.3" fill="var(--xr-eye)" />
+                    <ellipse cx="72.5" cy="59.8" rx="5.5" ry="7.3" fill="var(--xr-eye)" />
+                    <!-- 一大一小水灵双高光点 -->
+                    <circle class="xr-spark-lg" cx="45.6" cy="56.8" r="2.1" fill="#FFFFFF" />
+                    <circle class="xr-spark-sm" cx="49.3" cy="62.2" r="1.05" fill="#FFFFFF" opacity="0.92" />
+                    <circle class="xr-spark-lg" cx="70.6" cy="56.8" r="2.1" fill="#FFFFFF" />
+                    <circle class="xr-spark-sm" cx="74.3" cy="62.2" r="1.05" fill="#FFFFFF" opacity="0.92" />
+                    <!-- 极简柔和微笑弧 -->
+                    <path class="xr-mouth" d="M56.4 69.2 Q60 72.4 63.6 69.2" fill="none" stroke="var(--xr-eye)" stroke-width="1.9" stroke-linecap="round" />
+                  </g>
+
+                  <!-- 6b. phone_alert：珊瑚红脉冲 · 奶凶斜盯鼓腮眼 + 气呼呼小撇嘴 -->
+                  <g class="xr-eyes xr-eyes-phone_alert">
+                    <ellipse cx="39.5" cy="69.2" rx="7" ry="4.2" fill="url(#xr-blush-pout)" />
+                    <ellipse cx="80.5" cy="69.2" rx="7" ry="4.2" fill="url(#xr-blush-pout)" />
+                    <ellipse cx="47.8" cy="61.2" rx="6.8" ry="7.2" fill="var(--xr-accent)" opacity="0.34" />
+                    <ellipse cx="72.2" cy="61.2" rx="6.8" ry="7.2" fill="var(--xr-accent)" opacity="0.34" />
+                    <ellipse cx="47.8" cy="61.2" rx="5.3" ry="5.9" fill="var(--xr-eye)" />
+                    <ellipse cx="72.2" cy="61.2" rx="5.3" ry="5.9" fill="var(--xr-eye)" />
+                    <!-- 微微斜盯双高光点 -->
+                    <circle cx="49.2" cy="59.1" r="1.85" fill="#FFFFFF" />
+                    <circle cx="46.2" cy="63.2" r="0.95" fill="#FFFFFF" opacity="0.9" />
+                    <circle cx="70.8" cy="59.1" r="1.85" fill="#FFFFFF" />
+                    <circle cx="73.8" cy="63.2" r="0.95" fill="#FFFFFF" opacity="0.9" />
+                    <!-- 奶凶小八字短眉 -->
+                    <path d="M41.6 52.8 Q46.8 54.8 52.6 56.2" fill="none" stroke="var(--xr-eye)" stroke-width="2.4" stroke-linecap="round" />
+                    <path d="M78.4 52.8 Q73.2 54.8 67.4 56.2" fill="none" stroke="var(--xr-eye)" stroke-width="2.4" stroke-linecap="round" />
+                    <!-- 气呼呼小撇嘴 -->
+                    <path class="xr-mouth" d="M56.2 71.8 Q60 68.5 63.8 71.8" fill="none" stroke="var(--xr-eye)" stroke-width="2" stroke-linecap="round" />
+                  </g>
+
+                  <!-- 6c. thumb_bookmark：靛蓝星芒 · 闪亮星星眼 + 开心小 w 嘴 -->
+                  <g class="xr-eyes xr-eyes-thumb_bookmark">
+                    <path d="M47.5 51.6 L49.8 58 L56.2 60.2 L49.8 62.4 L47.5 68.8 L45.2 62.4 L38.8 60.2 L45.2 58 Z" fill="var(--xr-eye)" />
+                    <path d="M72.5 51.6 L74.8 58 L81.2 60.2 L74.8 62.4 L72.5 68.8 L70.2 62.4 L63.8 60.2 L70.2 58 Z" fill="var(--xr-eye)" />
+                    <circle cx="47.5" cy="60.2" r="2.2" fill="#FFFFFF" />
+                    <circle cx="72.5" cy="60.2" r="2.2" fill="#FFFFFF" />
+                    <circle cx="52.6" cy="55.2" r="1.1" fill="#FFFFFF" opacity="0.9" />
+                    <circle cx="77.6" cy="55.2" r="1.1" fill="#FFFFFF" opacity="0.9" />
+                    <!-- 开心小猫 w 嘴 -->
+                    <path class="xr-mouth" d="M54.6 69.2 Q57.3 72.4 60 69.6 Q62.7 72.4 65.4 69.2" fill="none" stroke="var(--xr-eye)" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" />
+                  </g>
+
+                  <!-- 6d. palm_mute：琥珀光环 · 超萌单眼 Wink + 俏皮小笑嘴 -->
+                  <g class="xr-eyes xr-eyes-palm_mute">
+                    <!-- 左眼水灵大圆萌眼 -->
+                    <ellipse cx="47.5" cy="60" rx="6.8" ry="8.2" fill="var(--xr-accent)" opacity="0.28" />
+                    <ellipse cx="47.5" cy="60" rx="5.3" ry="6.9" fill="var(--xr-eye)" />
+                    <circle cx="45.8" cy="57.2" r="1.95" fill="#FFFFFF" />
+                    <circle cx="49.2" cy="62.2" r="1" fill="#FFFFFF" opacity="0.9" />
+                    <!-- 右眼俏皮单眼 Wink -->
+                    <path d="M66.8 60.8 Q72.5 54.6 78.2 60.8" fill="none" stroke="var(--xr-eye)" stroke-width="3" stroke-linecap="round" />
+                    <!-- 俏皮微笑嘴 -->
+                    <path class="xr-mouth" d="M56.6 69.4 Q60 72.2 63.4 69.4" fill="none" stroke="var(--xr-eye)" stroke-width="1.9" stroke-linecap="round" />
+                  </g>
+
+                  <!-- 6e. away_shield：深靛护盾守卫态 · 水灵守卫大眼 + 安心微笑 -->
+                  <g class="xr-eyes xr-eyes-away_shield">
+                    <ellipse cx="47.5" cy="59.8" rx="6.8" ry="8.2" fill="var(--xr-accent)" opacity="0.3" />
+                    <ellipse cx="72.5" cy="59.8" rx="6.8" ry="8.2" fill="var(--xr-accent)" opacity="0.3" />
+                    <ellipse cx="47.5" cy="59.8" rx="5.2" ry="6.8" fill="var(--xr-eye)" />
+                    <ellipse cx="72.5" cy="59.8" rx="5.2" ry="6.8" fill="var(--xr-eye)" />
+                    <circle cx="45.8" cy="57.1" r="1.95" fill="#FFFFFF" />
+                    <circle cx="49.1" cy="62.1" r="1" fill="#FFFFFF" opacity="0.9" />
+                    <circle cx="70.8" cy="57.1" r="1.95" fill="#FFFFFF" />
+                    <circle cx="74.1" cy="62.1" r="1" fill="#FFFFFF" opacity="0.9" />
+                    <path class="xr-mouth" d="M56.6 69.4 Q60 72.1 63.4 69.4" fill="none" stroke="var(--xr-eye)" stroke-width="1.85" stroke-linecap="round" />
+                  </g>
+
+                  <!-- 6f. speaking：暖桃金 · 经典开心治愈弯弯月牙眼 ^ ^ + 欢快小笑嘴 -->
+                  <g class="xr-eyes xr-eyes-speaking">
+                    <path d="M41.2 62.6 Q47.5 52.4 53.8 62.6" fill="none" stroke="var(--xr-accent)" stroke-width="6" stroke-linecap="round" opacity="0.28" />
+                    <path d="M66.2 62.6 Q72.5 52.4 78.8 62.6" fill="none" stroke="var(--xr-accent)" stroke-width="6" stroke-linecap="round" opacity="0.28" />
+                    <path d="M41.2 62.6 Q47.5 52.4 53.8 62.6" fill="none" stroke="var(--xr-eye)" stroke-width="3.3" stroke-linecap="round" />
+                    <path d="M66.2 62.6 Q72.5 52.4 78.8 62.6" fill="none" stroke="var(--xr-eye)" stroke-width="3.3" stroke-linecap="round" />
+                    <path class="xr-mouth" d="M56.2 68.4 Q60 72.8 63.8 68.4" fill="none" stroke="var(--xr-eye)" stroke-width="2" stroke-linecap="round" />
+                  </g>
+
+                  <!-- 6g. drowsy：暖橙 · 迷糊半闭困倦大眼 + 呆萌小 o 哈欠嘴 -->
+                  <g class="xr-eyes xr-eyes-drowsy">
+                    <path d="M42 61.4 A5.6 5.6 0 0 0 53.2 61.4 Z" fill="var(--xr-eye)" />
+                    <path d="M66.8 61.4 A5.6 5.6 0 0 0 78 61.4 Z" fill="var(--xr-eye)" />
+                    <circle cx="45.8" cy="63.3" r="1.15" fill="#FFFFFF" opacity="0.88" />
+                    <circle cx="70.6" cy="63.3" r="1.15" fill="#FFFFFF" opacity="0.88" />
+                    <path d="M41 61.2 H54.2" fill="none" stroke="var(--xr-eye)" stroke-width="2.3" stroke-linecap="round" />
+                    <path d="M65.8 61.2 H79" fill="none" stroke="var(--xr-eye)" stroke-width="2.3" stroke-linecap="round" />
+                    <circle class="xr-mouth" cx="60" cy="70.2" r="2.2" fill="none" stroke="var(--xr-eye)" stroke-width="1.75" />
+                  </g>
+
+                  <!-- 6h. idle：深空蓝 · 软绵绵安睡微弧休眠呼吸 -->
+                  <g class="xr-eyes xr-eyes-idle">
+                    <path d="M42.2 60.4 Q47.5 64.4 52.8 60.4" fill="none" stroke="var(--xr-eye)" stroke-width="2.7" stroke-linecap="round" opacity="0.82" />
+                    <path d="M67.2 60.4 Q72.5 64.4 77.8 60.4" fill="none" stroke="var(--xr-eye)" stroke-width="2.7" stroke-linecap="round" opacity="0.82" />
+                    <path class="xr-mouth" d="M57.6 69.2 Q60 70.8 62.4 69.2" fill="none" stroke="var(--xr-eye)" stroke-width="1.6" stroke-linecap="round" opacity="0.72" />
+                  </g>
+                </g>
+
+                <!-- 7. 3D 倾斜荧光星轨（前弧 + 发光星点） -->
+                <g class="xr-orbit-front" transform="rotate(-19 60 63)">
+                  <path d="M 11 63 A 49 15.5 0 0 0 109 63" fill="none" stroke="var(--xr-orbit)" stroke-width="4.6" stroke-linecap="round" opacity="0.24" />
+                  <path d="M 11 63 A 49 15.5 0 0 0 109 63" fill="none" stroke="var(--xr-orbit)" stroke-width="2.1" stroke-linecap="round" />
+                  <circle cx="21" cy="72.2" r="4.8" fill="var(--xr-accent)" opacity="0.36" />
+                  <circle cx="21" cy="72.2" r="2.4" fill="#FFFFFF" />
+                </g>
+
+                <!-- 8. 静音态微标（仅 palm_mute 显示） -->
+                <g class="xr-mute-chip" transform="translate(83, 80)">
+                  <circle cx="9" cy="9" r="9" fill="#18130A" stroke="var(--xr-accent)" stroke-width="1.2" />
+                  <polygon points="5,7.2 7.5,7.2 10.2,4.8 10.2,13.2 7.5,10.8 5,10.8" fill="none" stroke="var(--xr-eye)" stroke-width="1.2" stroke-linejoin="round" />
+                  <line x1="12.2" y1="6.8" x2="14.6" y2="11.2" stroke="var(--xr-eye)" stroke-width="1.2" stroke-linecap="round" />
+                  <line x1="14.6" y1="6.8" x2="12.2" y2="11.2" stroke="var(--xr-eye)" stroke-width="1.2" stroke-linecap="round" />
+                </g>
+              </svg>
+              <span id="xiaorui-orb-badge" class="xiaorui-orb-badge">松果小瑞</span>
+            </button>
+          </div>
+
+          <!-- 非阻塞单行 Toast 轻提示（零原生弹窗） -->
+          <div id="toast-bar" class="toast-bar is-hidden" role="status" aria-live="polite">
+            <span id="toast-dot" class="toast-dot" aria-hidden="true"></span>
+            <span id="toast-text" class="toast-text"></span>
+            <button id="toast-close" class="toast-close" type="button" aria-label="关闭提示">
+              <svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 视口下方精简操作区 -->
+        <div class="stage-actions">
+          <button id="btn-analyze-now" class="btn-primary-lg" type="button">
+            <svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" />
+              <circle cx="12" cy="12" r="2.5" />
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+            </svg>
+            <span id="btn-analyze-label">立刻 AI 双模态巡检</span>
+          </button>
+
+          <div class="stage-sec-actions">
+            <button id="btn-bookmark-screen" class="btn-sec-action is-indigo" type="button" title="隔空竖大拇指或点击一键截屏提炼重点">
+              <svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z" />
+                <path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" />
+              </svg>
+              <span>截屏存重点</span>
+              <span class="gesture-tag">竖拇指</span>
+            </button>
+
+            <button id="btn-media-toggle" class="btn-sec-action is-amber" type="button" title="隔空张手掌或点击一键静音并暂停媒体">
+              <svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 11V6a2 2 0 0 0-4 0v4" />
+                <path d="M14 10V4a2 2 0 0 0-4 0v6" />
+                <path d="M10 10.5V6a2 2 0 0 0-4 0v8" />
+                <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2a8 8 0 0 1-6.5-3.4l-2.3-3.2a1.8 1.8 0 0 1 2.7-2.3L6 14" />
+              </svg>
+              <span id="btn-media-label">一键静音暂停</span>
+              <span class="gesture-tag">张手掌</span>
+            </button>
+
+            <button id="btn-away-freeze" class="btn-sec-action" type="button" title="保存当前心流断点并开启全屏防窥护屏">
+              <svg class="ui-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <line x1="9" y1="12" x2="15" y2="12" />
+              </svg>
+              <span>模拟离座护屏</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右栏：单人 4 件套实时成果与心流面板 -->
+      <section class="panel panel-flow" aria-label="实时心流成果与双模态面板">
+        <!-- 顶部 4 格极简数据卡（单行紧凑） -->
+        <div class="kpi-strip">
+          <div class="kpi-card">
+            <div class="kpi-label">今日专注率</div>
+            <div id="kpi-focus-rate" class="kpi-val is-emerald">92%</div>
+            <div id="kpi-focus-sub" class="kpi-sub">深度专注 142 分钟</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">已拦截摸鱼</div>
+            <div id="kpi-phone-blocked" class="kpi-val is-coral">3 次</div>
+            <div id="kpi-phone-sub" class="kpi-sub">网课智能放行 5 次</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">AI 重点书签</div>
+            <div id="kpi-bookmarks-count" class="kpi-val is-indigo">3 条</div>
+            <div id="kpi-bookmarks-sub" class="kpi-sub">隔空截屏自动提炼</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">门控省算力</div>
+            <div id="kpi-gate-saved" class="kpi-val is-emerald">94%</div>
+            <div id="kpi-gate-sub" class="kpi-sub">本地守门 47 · 深析 3</div>
+          </div>
+        </div>
+
+        <!-- 心流断点续传卡片 -->
+        <div id="flow-checkpoint-card" class="checkpoint-card">
+          <div class="checkpoint-main">
+            <div class="checkpoint-head">
+              <span class="checkpoint-badge">
+                <svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                <span>心流断点续传</span>
+              </span>
+              <span id="checkpoint-win" class="checkpoint-win">VS Code · server.py</span>
+              <span id="checkpoint-time" class="checkpoint-time">20:36 保存</span>
+            </div>
+            <div id="checkpoint-summary" class="checkpoint-summary">
+              正在 server.py 调试双模态防误报门控逻辑，下一步核对离座护屏后的回座语音接续。
+            </div>
+          </div>
+          <button id="btn-checkpoint-resume" class="btn-checkpoint-resume" type="button">
+            <span>回座恢复</span>
+          </button>
+        </div>
+
+        <!-- 双 Tab 内容区（占满剩余高度，内部独立滚动） -->
+        <div class="tabs-shell">
+          <div class="tabs-header" role="tablist" aria-label="成果与事件面板">
+            <button id="tab-btn-bookmarks" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="tab-panel-bookmarks" data-tab="bookmarks">
+              <svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+              </svg>
+              <span>重点书签库（隔空截屏）</span>
+              <span id="tab-bookmark-badge" class="tab-count">0</span>
+            </button>
+
+            <button id="tab-btn-timeline" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-timeline" data-tab="timeline">
+              <svg class="ui-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+              </svg>
+              <span>双模态时间轴</span>
+              <span id="tab-timeline-badge" class="tab-count">0</span>
+            </button>
+          </div>
+
+          <!-- Tab 1：重点书签库 -->
+          <div id="tab-panel-bookmarks" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-bookmarks">
+            <div class="tab-search-bar">
+              <svg class="ui-ico tab-search-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7.5" />
+                <line x1="16.8" y1="16.8" x2="21" y2="21" />
+              </svg>
+              <input
+                id="bookmark-search-input"
+                class="tab-search-input"
+                type="text"
+                placeholder="实时检索书签知识点、标签或来源窗口..."
+                aria-label="搜索重点书签库"
+              />
+              <button id="btn-bookmark-search-clear" class="tab-search-clear is-hidden" type="button" aria-label="清空书签搜索">
+                <svg class="ui-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <div id="bookmark-list" class="scroll-list bookmark-list"></div>
+          </div>
+
+          <!-- Tab 2：双模态时间轴 -->
+          <div id="tab-panel-timeline" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-timeline">
+            <div id="timeline-fp-guard-chip" class="timeline-fp-guard-chip is-hidden" role="status" aria-live="polite">
+              <svg class="ui-ico fp-guard-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <polyline points="9 12 11 14 15 10" />
+              </svg>
+              <span id="timeline-fp-guard-text" class="timeline-fp-guard-text">防误判护栏生效中 · 已拦截误判 0 次</span>
+            </div>
+            <div id="timeline-list" class="scroll-list timeline-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 3. 全屏磨砂「离座隐私护屏层」（不锁 Windows 密码） -->
+  <div id="privacy-shield-overlay" class="privacy-shield-overlay" role="dialog" aria-modal="true" aria-label="离座隐私护屏层" aria-hidden="true">
+    <div class="shield-inner">
+      <div id="shield-xiaorui-emblem" class="shield-emblem is-xiaorui-guard" aria-label="松果小瑞 · 护盾守卫态">
+        <svg class="shield-xiaorui-svg" viewBox="0 0 120 120" width="84" height="84" aria-hidden="true">
+          <defs>
+            <radialGradient id="xrs-halo-grad" cx="50%" cy="52%" r="50%">
+              <stop offset="0%" stop-color="#6366F1" stop-opacity="0.44" />
+              <stop offset="65%" stop-color="#6366F1" stop-opacity="0.14" />
+              <stop offset="100%" stop-color="#6366F1" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="xrs-orb-body" cx="42%" cy="28%" r="74%">
+              <stop offset="0%" stop-color="#313E68" />
+              <stop offset="50%" stop-color="#141B32" />
+              <stop offset="100%" stop-color="#070B16" />
+            </radialGradient>
+            <radialGradient id="xrs-blush-grad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#FF8DA1" stop-opacity="0.86" />
+              <stop offset="65%" stop-color="#FF8DA1" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="#FF8DA1" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="60" cy="60" r="54" fill="url(#xrs-halo-grad)" />
+          <!-- 护盾守卫外结界 -->
+          <path d="M60 11 L96 24.5 V56 C96 81.5 80 97.5 60 107 C40 97.5 24 81.5 24 56 V24.5 Z" fill="rgba(99,102,241,0.09)" stroke="#818CF8" stroke-width="1.6" stroke-linejoin="round" />
+          <!-- 3D 星轨后弧 -->
+          <g transform="rotate(-19 60 61)">
+            <path d="M 14 61 A 46 14.5 0 0 1 106 61" fill="none" stroke="#A5B4FC" stroke-width="1.35" opacity="0.4" />
+          </g>
+          <!-- 顶部灵动小星点 -->
+          <path d="M60 30 Q61 24.5 60 21.5" fill="none" stroke="#A5B4FC" stroke-width="1.3" stroke-linecap="round" opacity="0.72" />
+          <circle cx="60" cy="20.5" r="4.4" fill="#818CF8" opacity="0.34" />
+          <circle cx="60" cy="20.5" r="2.2" fill="#E0E7FF" />
+          <circle cx="59.4" cy="19.9" r="0.8" fill="#FFFFFF" />
+          <!-- 深空果冻玻璃球 -->
+          <circle cx="60" cy="61" r="30.5" fill="url(#xrs-orb-body)" stroke="#818CF8" stroke-width="1.6" />
+          <path d="M37 45 A25 25 0 0 1 83 45 A32 14 0 0 0 37 45 Z" fill="#FFFFFF" opacity="0.16" />
+          <!-- 宽阔圆润小脸面罩 + 粉嫩双颊 + 水灵萌眼（双高光）+ 安心小笑弧 -->
+          <rect x="35.5" y="45.5" width="49" height="30.5" rx="15.2" fill="#060A15" stroke="rgba(165,180,252,0.18)" stroke-width="1" />
+          <ellipse cx="42.2" cy="66.5" rx="5.2" ry="3" fill="url(#xrs-blush-grad)" />
+          <ellipse cx="77.8" cy="66.5" rx="5.2" ry="3" fill="url(#xrs-blush-grad)" />
+          <ellipse cx="49" cy="58.2" rx="6.2" ry="7.4" fill="#818CF8" opacity="0.3" />
+          <ellipse cx="71" cy="58.2" rx="6.2" ry="7.4" fill="#818CF8" opacity="0.3" />
+          <ellipse cx="49" cy="58.2" rx="4.7" ry="6.2" fill="#E0E7FF" />
+          <ellipse cx="71" cy="58.2" rx="4.7" ry="6.2" fill="#E0E7FF" />
+          <circle cx="47.4" cy="55.7" r="1.8" fill="#FFFFFF" />
+          <circle cx="50.5" cy="60.3" r="0.9" fill="#FFFFFF" opacity="0.9" />
+          <circle cx="69.4" cy="55.7" r="1.8" fill="#FFFFFF" />
+          <circle cx="72.5" cy="60.3" r="0.9" fill="#FFFFFF" opacity="0.9" />
+          <path d="M56.8 66.8 Q60 69.4 63.2 66.8" fill="none" stroke="#E0E7FF" stroke-width="1.8" stroke-linecap="round" />
+          <!-- 3D 星轨前弧与星点 -->
+          <g transform="rotate(-19 60 61)">
+            <path d="M 14 61 A 46 14.5 0 0 0 106 61" fill="none" stroke="#818CF8" stroke-width="4.2" opacity="0.26" stroke-linecap="round" />
+            <path d="M 14 61 A 46 14.5 0 0 0 106 61" fill="none" stroke="#A5B4FC" stroke-width="1.95" stroke-linecap="round" />
+            <circle cx="24" cy="69.5" r="2.2" fill="#FFFFFF" />
+          </g>
+          <!-- 底部守卫确认微徽 -->
+          <circle cx="60" cy="96" r="8.5" fill="#12162A" stroke="#818CF8" stroke-width="1.3" />
+          <polyline points="56.4 96.1 59 98.6 63.8 93.6" fill="none" stroke="#6EE7B7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </div>
+
+      <div id="shield-clock" class="shield-clock">20:54:00</div>
+      <div id="shield-date" class="shield-date">2026年12月26日 · 离线防窥保护生效中</div>
+
+      <h1 class="shield-headline">主人暂离 · 隐私护屏已开启 · 媒体已自动暂停</h1>
+
+      <div class="shield-checkpoint-pill">
+        <div class="shield-cp-head">
+          <span class="shield-cp-dot" aria-hidden="true"></span>
+          <span class="shield-cp-label">已自动保存「心流断点卡」</span>
+        </div>
+        <div id="shield-cp-preview" class="shield-cp-preview">VS Code · server.py — 调试双模态防误报门控逻辑</div>
+      </div>
+
+      <div class="shield-bottom">
+        <p class="shield-hint">坐回电脑前 1 秒自动解锁并语音接续心流（不触发系统密码锁屏）</p>
+        <button id="btn-shield-unlock" class="btn-shield-unlock" type="button">
+          <svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" />
+            <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+          </svg>
+          <span>我回来了 · 立刻解锁</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 右侧滑出「重点书签库」快速抽屉 -->
+  <div id="drawer-backdrop" class="drawer-backdrop is-hidden" aria-hidden="true"></div>
+
+  <aside id="bookmarks-drawer" class="side-drawer" aria-label="重点书签库抽屉" aria-hidden="true">
+    <div class="drawer-head">
+      <div class="drawer-head-left">
+        <h2 class="drawer-title">重点书签库</h2>
+        <span id="drawer-bm-count" class="drawer-sub-badge">0 条重点</span>
+      </div>
+      <button id="btn-close-bookmarks-drawer" class="icon-close-sm" type="button" aria-label="关闭重点书签库抽屉">
+        <svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="drawer-search-wrap">
+      <svg class="ui-ico tab-search-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7.5" />
+        <line x1="16.8" y1="16.8" x2="21" y2="21" />
+      </svg>
+      <input
+        id="drawer-bookmark-search"
+        class="tab-search-input"
+        type="text"
+        placeholder="搜索全部重点截屏与知识点..."
+        aria-label="在抽屉中搜索重点书签"
+      />
+    </div>
+
+    <div id="drawer-bookmark-list" class="drawer-scroll-body"></div>
+  </aside>
+
+  <!-- 5. 右侧滑出「设置与隐私保护」抽屉 -->
+  <aside id="settings-drawer" class="side-drawer" aria-label="设置与隐私保护抽屉" aria-hidden="true">
+    <div class="drawer-head">
+      <div class="drawer-head-left">
+        <h2 class="drawer-title">设置与隐私保护</h2>
+        <span id="settings-sync-tag" class="drawer-sub-badge">已同步</span>
+      </div>
+      <button id="btn-close-settings-drawer" class="icon-close-sm" type="button" aria-label="关闭设置抽屉">
+        <svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="drawer-scroll-body settings-body">
+      <!-- 隐私承诺卡片（画面阅后即焚） -->
+      <div class="privacy-pledge-card">
+        <div class="privacy-pledge-top">
+          <div class="privacy-pledge-title-row">
+            <svg class="ui-ico is-emerald-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <polyline points="9 12 11 14 15 10" />
+            </svg>
+            <span class="privacy-pledge-title">画面阅后即焚（不留隐私照）</span>
+          </div>
+          <label class="switch-wrap" aria-label="画面阅后即焚开关">
+            <input id="chk-burn-after-read" class="toggle-input" type="checkbox" checked />
+            <span class="toggle-track" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p class="privacy-pledge-desc">
+          默认全程开启。松果实时画面仅在内存完成专注姿态与隔空手势判定后立刻销毁，绝不向硬盘写入任何人物照片，仅在您主动竖大拇指存屏时保留电脑屏幕知识截图。
+        </p>
+      </div>
+
+      <!-- 语音督学人设 -->
+      <div class="settings-section">
+        <div class="settings-sec-title">语音提醒人设</div>
+        <div id="settings-persona-grid" class="persona-cards">
+          <button class="persona-card active" type="button" data-persona="sharp">
+            <span class="pc-name">毒舌教官</span>
+            <span class="pc-desc">直接点破摸鱼窗口，一针见血拉回状态</span>
+          </button>
+          <button class="persona-card" type="button" data-persona="gentle">
+            <span class="pc-name">温柔学姐</span>
+            <span class="pc-desc">轻声鼓励与节奏陪伴，温和提醒放下手机</span>
+          </button>
+          <button class="persona-card" type="button" data-persona="mentor">
+            <span class="pc-name">沉稳导师</span>
+            <span class="pc-desc">克制理性的工程节奏播报与心流复盘</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 触发等待阈值滑块 -->
+      <div class="settings-section">
+        <div class="settings-sec-title">双模态触发等待时长</div>
+
+        <div class="slider-field">
+          <div class="slider-head">
+            <label for="slider-phone-delay" class="slider-label">摸鱼提醒等待秒数</label>
+            <span id="val-phone-delay" class="slider-val">20 秒</span>
+          </div>
+          <input id="slider-phone-delay" class="range-input" type="range" min="10" max="60" step="5" value="20" />
+          <div class="slider-scale"><span>10s</span><span>35s</span><span>60s</span></div>
+        </div>
+
+        <div class="slider-field">
+          <div class="slider-head">
+            <label for="slider-away-delay" class="slider-label">离座护屏等待秒数</label>
+            <span id="val-away-delay" class="slider-val">15 秒</span>
+          </div>
+          <input id="slider-away-delay" class="range-input" type="range" min="10" max="60" step="5" value="15" />
+          <div class="slider-scale"><span>10s</span><span>35s</span><span>60s</span></div>
+        </div>
+      </div>
+
+      <!-- 硬件与双视角联动 -->
+      <div id="settings-hardware-section" class="settings-section">
+        <div class="settings-sec-title">硬件与双视角联动</div>
+
+        <label class="toggle-row">
+          <span class="toggle-copy">
+            <span class="toggle-name">电脑前置镜头双视角辅助</span>
+            <span class="toggle-desc">仅在研判瞬间拍 1 帧即立刻释放，绝不抢占腾讯会议；配合松果桌边视角实现正脸视线 + 桌面手机双校验，松果脱机时也可单独兜底</span>
+          </span>
+          <input id="chk-pc-webcam" class="toggle-input" type="checkbox" />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <label class="toggle-row">
+          <span class="toggle-copy">
+            <span class="toggle-name">松果实体小屏同步小瑞表情</span>
+            <span class="toggle-desc">让桌角松果彩屏实时亮出同款超萌小瑞大眼睛；拔掉电脑后松果也可在首页切入脱机自习模式</span>
+          </span>
+          <input id="chk-board-pet-screen" class="toggle-input" type="checkbox" checked />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+      </div>
+
+      <!-- 无声消息提醒与防误判 -->
+      <div id="settings-silent-notify-section" class="settings-section">
+        <div class="settings-sec-title">无声消息提醒与防误判</div>
+
+        <label class="toggle-row">
+          <span class="toggle-copy">
+            <span class="toggle-name">静音自习模式（关闭语音，改用弹窗提醒）</span>
+            <span class="toggle-desc">图书馆或宿舍自习时一键静默，关闭一切外放声音，仅以小瑞气泡与无声弹窗提醒</span>
+          </span>
+          <input id="chk-silent-mode" class="toggle-input" type="checkbox" />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <label class="toggle-row">
+          <span class="toggle-copy">
+            <span class="toggle-name">走神触发电脑无声弹窗</span>
+            <span class="toggle-desc">确认持续走神时弹出温和无声桌面提醒卡，不抢夺当前输入焦点</span>
+          </span>
+          <input id="chk-desktop-popup" class="toggle-input" type="checkbox" checked />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <label class="toggle-row">
+          <span class="toggle-copy">
+            <span class="toggle-name-row">
+              <span class="toggle-name">走神推送手机横幅提醒</span>
+              <span id="badge-phone-push-channel" class="channel-status-pill is-pending" data-ready="false">待配置</span>
+            </span>
+            <span class="toggle-desc">走神确认后同步下发一条手机横幅提醒，低头看手机时也能温和拉回专注</span>
+          </span>
+          <input id="chk-phone-push" class="toggle-input" type="checkbox" checked />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <div class="notify-test-row">
+          <button id="btn-test-desktop-notify" class="notify-test-btn" type="button">
+            <svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span>试弹电脑提醒</span>
+          </button>
+
+          <button id="btn-test-phone-notify" class="notify-test-btn" type="button">
+            <svg class="ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="6" y="2" width="12" height="20" rx="2" />
+              <line x1="12" y1="18" x2="12.01" y2="18" />
+            </svg>
+            <span>试推手机提醒</span>
+          </button>
+        </div>
+
+        <div id="fp-guard-banner" class="fp-guard-banner" role="status" aria-live="polite">
+          <svg class="ui-ico fp-guard-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <polyline points="9 12 11 14 15 10" />
+          </svg>
+          <span id="fp-guard-text" class="fp-guard-text">防误判护栏生效中：需连续二次确认 + 高置信度 + 键鼠空闲才会提醒，单次抬头/看验证码不打扰（已拦截误判 <strong id="fp-guard-count" class="fp-guard-count">0</strong> 次）</span>
+        </div>
+      </div>
+
+      <!-- 自动化联动开关 -->
+      <div class="settings-section">
+        <div class="settings-sec-title">系统联动与播报</div>
+
+        <label class="toggle-row">
+          <span class="toggle-copy">
+            <span class="toggle-name">自动控电脑（静音暂停 / 防窥护屏）</span>
+            <span class="toggle-desc">识别张手掌或主人离座时自动执行媒体静音与护屏</span>
+          </span>
+          <input id="chk-auto-act" class="toggle-input" type="checkbox" checked />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <label class="toggle-row">
+          <span class="toggle-copy">
+            <span class="toggle-name">启用语音播报与柔和提示音</span>
+            <span class="toggle-desc">仅采用温和正弦波轻提示音与异步语音播报</span>
+          </span>
+          <input id="chk-voice-enabled" class="toggle-input" type="checkbox" checked />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 6. 重点书签高清大图预览 Lightbox -->
+  <div id="lightbox-modal" class="lightbox-modal is-hidden" role="dialog" aria-modal="true" aria-label="重点书签大图预览">
+    <div class="lightbox-card">
+      <div class="lightbox-head">
+        <div class="lightbox-meta">
+          <h3 id="lightbox-title" class="lightbox-title">重点书签详情</h3>
+          <span id="lightbox-win" class="lightbox-win">VS Code</span>
+        </div>
+        <button id="btn-close-lightbox" class="icon-close-sm" type="button" aria-label="关闭大图预览">
+          <svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="lightbox-img-wrap">
+        <img id="lightbox-img" class="lightbox-img" alt="重点书签高清屏幕截图" />
+      </div>
+      <div class="lightbox-foot">
+        <p id="lightbox-summary" class="lightbox-summary"></p>
+        <div id="lightbox-tags" class="lightbox-tags"></div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="tts-player" preload="auto"></audio>
+  <script src="app.js?v=1.4"></script>
+</body>
+</html>

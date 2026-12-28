@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flow-sentinel"
+version = "1.0.0"
+description = "FlowSentinel: Edge-cloud desktop developer copilot combining PineaCAM (MaixCAM2 / AX630C), Win32 WM_INPUT + UDP :8777 cross-screen bridge, MiniCPM-V-4.7, VoxCPM2, and SQLite WAL+FTS5."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "lyrics0097", email = "lyrics0097@users.noreply.github.com" }]
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    "numpy>=1.24",
+    "pillow>=10.0",
+    "pydantic>=2.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/lyrics0097/flow-sentinel"
+Repository = "https://github.com/lyrics0097/flow-sentinel"
+ModelScope = "https://www.modelscope.cn/models/lyrics0097/flow-sentinel"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.26",
+]
+
+[tool.setuptools.packages.find]
+include = ["flow_sentinel*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
